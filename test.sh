@@ -30,7 +30,7 @@ export PDA_TTS_LOG="$tmp/log"
 export PDA_TTS_CLAUDE="$tmp/bin/claude"
 export PDA_TTS_SUMMARY_MODEL=off
 export STUB_DIR="$tmp"
-unset PDA_TTS_STOP_STYLE PDA_TTS_MUTE PDA_TTS_ESPEAK_VOICE PDA_TTS_ESPEAK_SPEED PDA_TTS_ESPEAK_PITCH PDA_TTS_ESPEAK_VOLUME PDA_TTS_ENGINE PDA_TTS_WIN_VOICE PDA_TTS_WIN_RATE PDA_TTS_WIN_VOLUME
+unset PDA_TTS_STOP_STYLE PDA_TTS_MUTE PDA_TTS_MUTE_SESSIONS PDA_TTS_ESPEAK_VOICE PDA_TTS_ESPEAK_SPEED PDA_TTS_ESPEAK_PITCH PDA_TTS_ESPEAK_VOLUME PDA_TTS_ENGINE PDA_TTS_WIN_VOICE PDA_TTS_WIN_RATE PDA_TTS_WIN_VOLUME
 
 passed=0
 failed=0
@@ -260,6 +260,31 @@ rm -f "$tmp/log"
 result=$(stop /home/u/my-app 'Done.' | PDA_TTS_MUTE=1 run)
 check "Mute: nothing spoken" "" "$result"
 check "Mute: nothing logged" "no" "$(yes_if test -e "$tmp/log")"
+
+printf '{"type":"custom-title","customTitle":"review-inbox"}\n' > "$tmp/mt.jsonl"
+mstop() { jq -cn --arg cwd "$1" --arg t "$2" '{hook_event_name:"Stop",cwd:$cwd,transcript_path:$t,last_assistant_message:"Done."}'; }
+
+rm -f "$tmp/log"
+result=$(mstop /home/u/pr-reviews "$tmp/mt.jsonl" | PDA_TTS_MUTE_SESSIONS='other review-inbox' run)
+check "Mute sessions: by session name" "" "$result"
+check "Mute sessions: nothing logged" "no" "$(yes_if test -e "$tmp/log")"
+
+result=$(mstop /home/u/pr-reviews /x/none.jsonl | PDA_TTS_MUTE_SESSIONS='pr-reviews' run)
+check "Mute sessions: by project" "" "$result"
+
+result=$(mstop /home/u/my-app /x/none.jsonl | PDA_TTS_MUTE_SESSIONS='review-inbox pr-reviews' run)
+check "Mute sessions: other sessions still speak" "my-app: done." "$result"
+
+result=$(jq -cn --arg t "$tmp/mt.jsonl" '{hook_event_name:"Notification",cwd:"/home/u/x",transcript_path:$t,notification_type:"idle_prompt"}' | PDA_TTS_MUTE_SESSIONS='review-inbox' run)
+check "Mute sessions: notifications muted too" "" "$result"
+
+rm -f "$tmp/claude-args"
+mstop /home/u/pr-reviews "$tmp/mt.jsonl" | PDA_TTS_SUMMARY_MODEL=haiku PDA_TTS_MUTE_SESSIONS='review-inbox' run >/dev/null
+check "Mute sessions: no Haiku call" "no" "$(yes_if test -e "$tmp/claude-args")"
+
+printf 'PDA_TTS_MUTE_SESSIONS="review-inbox"\n' > "$tmp/config"
+result=$(mstop /home/u/pr-reviews "$tmp/mt.jsonl" | PDA_TTS_CONFIG="$tmp/config" run)
+check "Mute sessions: set in the config file" "" "$result"
 
 printf 'PDA_TTS_MUTE=1\n' > "$tmp/config"
 result=$(stop /home/u/my-app 'Done.' | PDA_TTS_CONFIG="$tmp/config" run)

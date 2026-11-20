@@ -127,11 +127,18 @@ branch_words() {
   sed -E 's/^[A-Za-z]+-[0-9]+([-_.]|$)//; s/[-_.]+/ /g; s/^ +//; s/ +$//' <<< "$branch" | cut -d' ' -f1-6
 }
 
+# Sessions muted by name or project: a space-separated list, silent and unlogged like PDA_TTS_MUTE.
+name=$(session_name)
+read -ra muted_sessions <<< "${PDA_TTS_MUTE_SESSIONS:-}"
+for muted in "${muted_sessions[@]}"; do
+  [[ "$muted" == "$name" || "$muted" == "$project" ]] && exit 0
+done
+
 # Who is speaking: the session name, else the project and what the session is about
 # (its auto-title, else its branch).
 who=""
 if [[ "$event" == Stop || "$event" == Notification ]]; then
-  who=$(session_name)
+  who="$name"
   if [[ -z "$who" && -n "$project" ]]; then
     task=$(title_words)
     [[ -z "$task" ]] && task=$(branch_words)

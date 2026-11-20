@@ -146,6 +146,7 @@ PDA_TTS_ESPEAK_VOICE=en-gb+m3 PDA_TTS_ESPEAK_SPEED=160 ~/bin/pda-tts.sh --say "T
 | `PDA_TTS_SUMMARY_MODEL` | `haiku` | Model that reads the reply; `off` uses the fallback (question mark, or the first sentence in the summary style) |
 | `PDA_TTS_SUMMARY_TIMEOUT` | `15` | Seconds to wait for the model |
 | `PDA_TTS_MUTE` | (unset) | Silences the script; export it in a cron job to mute that job's headless sessions only |
+| `PDA_TTS_MUTE_SESSIONS` | (unset) | Space-separated session names or project folder names to silence, e.g. a long-running `claude --bg` loop; read at every event |
 | `PDA_TTS_LOG` | `~/claude-hooks.log` | Log file location |
 | `PDA_TTS_LOG_MAX_BYTES` | `262144` | Past this size the log is cut to its newer half |
 | `PDA_TTS_CONFIG` | `~/.config/pda-tts/config` | Config file location |

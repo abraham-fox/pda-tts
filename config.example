@@ -69,6 +69,9 @@
 # ============================================================================
 # Silence everything (a cron job can export it for its own sessions only)
 #PDA_TTS_MUTE=1
+# Silence some sessions only: session names (claude -n, /rename) or project folder names,
+# space-separated. Takes effect at the next event, no restart needed.
+#PDA_TTS_MUTE_SESSIONS="review-inbox"
 # Log file, and the size in bytes past which it is cut to its newer half
 #PDA_TTS_LOG=~/claude-hooks.log
 #PDA_TTS_LOG_MAX_BYTES=262144

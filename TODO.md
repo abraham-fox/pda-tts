@@ -35,7 +35,7 @@
 ## Done (v4)
 
 - [x] A burst of Stops from one session speaks only the last (`PDA_TTS_STOP_DEBOUNCE`)
-- [x] A reply still waiting on background work (state "working") stays silent
+- [x] A reply still waiting on background work (state "working") is held and dropped when a newer Stop arrives (`PDA_TTS_WORKING_HOLD`)
 
 ## Next
 

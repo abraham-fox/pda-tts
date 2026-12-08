@@ -38,6 +38,8 @@ if [[ -n "$dry_run" && -z "${PDA_TTS_LOG:-}" ]]; then logfile=""; else logfile="
 log_max_bytes="${PDA_TTS_LOG_MAX_BYTES:-262144}"
 # A Stop waits this many seconds and stays silent when a newer Stop of the same session arrived meanwhile.
 stop_debounce="${PDA_TTS_STOP_DEBOUNCE:-5}"
+# A Stop labelled working is held this many seconds from the turn's end, and dropped when a newer Stop arrives.
+working_hold="${PDA_TTS_WORKING_HOLD:-30}"
 state_dir="${PDA_TTS_STATE_DIR:-${XDG_RUNTIME_DIR:-${TMPDIR:-/tmp}}/pda-tts}"
 
 powershell_bin="${PDA_TTS_POWERSHELL:-powershell.exe}"
@@ -163,17 +165,26 @@ log_event() {
 }
 
 # Each subagent that reports back ends one more turn, so parallel agents fire a burst of Stops:
-# only the last Stop of a session within stop_debounce seconds is spoken.
+# every Stop marks itself as its session's latest, and one that is no longer the latest stays silent.
+token=""
 debounce_key=$(tr -cd 'A-Za-z0-9_-' <<< "${session_id:-$(basename "$transcript" .jsonl 2>/dev/null)}")
-if [[ "$event" == Stop && -n "$debounce_key" && "$stop_debounce" != 0 ]] && mkdir -p "$state_dir" 2>/dev/null; then
+if [[ "$event" == Stop && -n "$debounce_key" ]] && mkdir -p "$state_dir" 2>/dev/null; then
   token="$$.$RANDOM.$(date +%s%N)"
-  printf '%s' "$token" > "$state_dir/$debounce_key.stop" 2>/dev/null
+  printf '%s' "$token" > "$state_dir/$debounce_key.stop" 2>/dev/null || token=""
+fi
+
+# Exits, logged but silent, when a newer Stop of the same session has arrived since this one.
+exit_if_superseded() {
+  [[ -n "$token" ]] || return 0
+  [[ "$(cat "$state_dir/$debounce_key.stop" 2>/dev/null)" == "$token" ]] && return 0
+  source_tag="superseded" msg="(superseded by a newer Stop)"
+  log_event
+  exit 0
+}
+
+if [[ -n "$token" && "$stop_debounce" != 0 ]]; then
   sleep "$stop_debounce"
-  if [[ "$(cat "$state_dir/$debounce_key.stop" 2>/dev/null)" != "$token" ]]; then
-    source_tag="superseded" msg="(superseded by a newer Stop)"
-    log_event
-    exit 0
-  fi
+  exit_if_superseded
 fi
 
 # First sentence of the reply's first paragraph: greeting, markdown and code ticks dropped, 25 words max.
@@ -223,14 +234,14 @@ reply_status() {
     failed)   status="failed" ;;
     working)
       # A closing question always reaches the user, whatever the label.
-      if ends_with_question; then status="has a question"; else status="" silent=1; fi ;;
+      if ends_with_question; then status="has a question"; else status="still working" held=1; fi ;;
     *)
       source_tag="heuristic"
       if ends_with_question; then status="has a question"; else status="done"; fi ;;
   esac
 }
 
-source_tag="message" status="" silent=""
+source_tag="message" status="" held=""
 if [[ -z "$msg" ]]; then
   case "$event" in
     SessionStart)
@@ -250,11 +261,11 @@ if [[ -z "$msg" ]]; then
   esac
 fi
 
-# A reply still waiting on background work is not worth a notification yet.
-if [[ -n "$silent" ]]; then
-  msg="(silent: still working)"
-  log_event
-  exit 0
+# A reply waiting on background work is usually followed by the turn that reports it:
+# held, it is spoken only when no newer Stop came, so a wrong label costs a delay, not the message.
+if [[ -n "$held" && -n "$token" ]]; then
+  (( working_hold > SECONDS )) && sleep $(( working_hold - SECONDS ))
+  exit_if_superseded
 fi
 
 if [[ -n "$status" ]]; then

@@ -63,7 +63,10 @@
 #PDA_TTS_SUMMARY_MODEL=haiku
 # Seconds to wait for the model before falling back
 #PDA_TTS_SUMMARY_TIMEOUT=15
-# A reply that only says work is still running in the background (state "working") stays silent.
+# A reply that only says work is still running in the background (state "working") is held this
+# many whole seconds from the turn's end: a newer Stop of the same session drops it, else it is
+# spoken as "<who>: still working."
+#PDA_TTS_WORKING_HOLD=30
 # Seconds a Stop waits: when a newer Stop of the same session arrives meanwhile, as it does
 # when parallel subagents report back one by one, only the newer one is spoken. 0 turns it off
 #PDA_TTS_STOP_DEBOUNCE=5

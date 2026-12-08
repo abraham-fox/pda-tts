@@ -234,11 +234,21 @@ check "Status Haiku: log tags the fallback" "yes" "$(yes_if grep -q 'source=heur
 result=$(stopt /home/u/my-app 'Push?' | PDA_TTS_SUMMARY_MODEL=haiku STUB_MODE=fail run)
 check "Status Haiku fail: falls back" "my-app: has a question." "$result"
 
-rm -f "$tmp/log"
-result=$(stopt /home/u/my-app 'Reviewers are running in the background.' | PDA_TTS_SUMMARY_MODEL=haiku STUB_MODE=ok STUB_OUT=working run)
-check "Status Haiku: 'working' stays silent" "" "$result"
-check "Status Haiku: 'working' is logged as silent" "yes" "$(yes_if grep -q 'source=haiku.*| (silent: still working)' <(tail -n1 "$tmp/log"))"
+start=$SECONDS
+result=$(stopt /home/u/my-app 'Reviewers are running in the background.' | PDA_TTS_WORKING_HOLD=2 PDA_TTS_SUMMARY_MODEL=haiku STUB_MODE=ok STUB_OUT=working run)
+check "Status Haiku: 'working' with no newer Stop is spoken" "my-app: still working." "$result"
+check "Status Haiku: 'working' is held first" "yes" "$( (( SECONDS - start >= 1 )) && echo yes || echo no)"
 check "Status Haiku: prompt offers 'working'" "yes" "$(yes_if grep -q 'working only if' "$tmp/claude-args")"
+
+rm -f "$tmp/log"
+wstop() { jq -cn --arg m "$1" '{hook_event_name:"Stop",session_id:"w1",cwd:"/home/u/my-app",transcript_path:"/x/t.jsonl",last_assistant_message:$m}'; }
+wstop 'Waiting on the reviewers.' | PDA_TTS_WORKING_HOLD=3 PDA_TTS_SUMMARY_MODEL=haiku STUB_MODE=ok STUB_OUT=working run > "$tmp/held" &
+sleep 1
+result=$(wstop 'All reviews back. Push?' | run)
+wait
+check "Working hold: a newer Stop drops the held one" "" "$(cat "$tmp/held")"
+check "Working hold: the newer Stop is spoken" "my-app: has a question." "$result"
+check "Working hold: the dropped one is logged" "1" "$(grep -c 'source=superseded' "$tmp/log" 2>/dev/null)"
 
 result=$(stopt /home/u/my-app $'Pushed. Reviewers still run.\n\nHow does the package get published?' | PDA_TTS_SUMMARY_MODEL=haiku STUB_MODE=ok STUB_OUT=working run)
 check "Status Haiku: 'working' with a closing question is spoken" "my-app: has a question." "$result"

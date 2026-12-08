@@ -30,6 +30,8 @@ export PDA_TTS_LOG="$tmp/log"
 export PDA_TTS_CLAUDE="$tmp/bin/claude"
 export PDA_TTS_SUMMARY_MODEL=off
 export STUB_DIR="$tmp"
+export PDA_TTS_STATE_DIR="$tmp/state"
+export PDA_TTS_STOP_DEBOUNCE=0
 unset PDA_TTS_STOP_STYLE PDA_TTS_MUTE PDA_TTS_MUTE_SESSIONS PDA_TTS_ESPEAK_VOICE PDA_TTS_ESPEAK_SPEED PDA_TTS_ESPEAK_PITCH PDA_TTS_ESPEAK_VOLUME PDA_TTS_ENGINE PDA_TTS_WIN_VOICE PDA_TTS_WIN_RATE PDA_TTS_WIN_VOLUME
 
 passed=0
@@ -231,6 +233,52 @@ check "Status Haiku: log tags the fallback" "yes" "$(yes_if grep -q 'source=heur
 
 result=$(stopt /home/u/my-app 'Push?' | PDA_TTS_SUMMARY_MODEL=haiku STUB_MODE=fail run)
 check "Status Haiku fail: falls back" "my-app: has a question." "$result"
+
+rm -f "$tmp/log"
+result=$(stopt /home/u/my-app 'Reviewers are running in the background.' | PDA_TTS_SUMMARY_MODEL=haiku STUB_MODE=ok STUB_OUT=working run)
+check "Status Haiku: 'working' stays silent" "" "$result"
+check "Status Haiku: 'working' is logged as silent" "yes" "$(yes_if grep -q 'source=haiku.*| (silent: still working)' <(tail -n1 "$tmp/log"))"
+check "Status Haiku: prompt offers 'working'" "yes" "$(yes_if grep -q 'working if' "$tmp/claude-args")"
+
+# --- Stop debounce: a burst of Stops in one session speaks only the last ---
+
+sstop() { jq -cn --arg s "$1" --arg m "$2" '{hook_event_name:"Stop",session_id:$s,cwd:"/home/u/my-app",transcript_path:"/x/t.jsonl",last_assistant_message:$m}'; }
+burst() {  # burst <session>:<reply> ...: one hook per pair, 0.2 s apart; outputs land in $tmp/burst.<n>
+  local i=0 pair
+  rm -f "$tmp"/burst.*
+  for pair in "$@"; do
+    i=$((i + 1))
+    sstop "${pair%%:*}" "${pair#*:}" | PDA_TTS_STOP_DEBOUNCE=1 run > "$tmp/burst.$i" &
+    sleep 0.2
+  done
+  wait
+}
+
+rm -f "$tmp/log"
+burst 's1:Waiting on two.' 's1:Waiting on one.' 's1:All reviews back. Push?'
+check "Debounce: first Stop of a burst is dropped" "" "$(cat "$tmp/burst.1")"
+check "Debounce: middle Stop of a burst is dropped" "" "$(cat "$tmp/burst.2")"
+check "Debounce: last Stop of a burst is spoken" "my-app: has a question." "$(cat "$tmp/burst.3")"
+check "Debounce: dropped Stops are logged" "2" "$(grep -c 'superseded' "$tmp/log" 2>/dev/null)"
+
+burst 's1:Done here.' 's2:Done there. Go?'
+check "Debounce: other sessions do not drop each other (1)" "my-app: done." "$(cat "$tmp/burst.1")"
+check "Debounce: other sessions do not drop each other (2)" "my-app: has a question." "$(cat "$tmp/burst.2")"
+
+rm -f "$tmp/claude-args"
+sstop s3 'Waiting on one.' | PDA_TTS_STOP_DEBOUNCE=1 PDA_TTS_SUMMARY_MODEL=haiku STUB_MODE=ok run >/dev/null &
+sleep 0.2
+sstop s3 'Done.' | PDA_TTS_STOP_DEBOUNCE=1 run >/dev/null
+wait
+check "Debounce: a dropped Stop makes no Haiku call" "no" "$(yes_if test -e "$tmp/claude-args")"
+
+result=$(sstop s4 'Done.' | PDA_TTS_STOP_DEBOUNCE=1 run)
+check "Debounce: a lone Stop is spoken" "my-app: done." "$result"
+
+start=$SECONDS
+result=$(echo '{"hook_event_name":"Notification","session_id":"s5"}' | PDA_TTS_STOP_DEBOUNCE=30 run)
+check "Debounce: Notifications are spoken" "Awaiting your input." "$result"
+check "Debounce: Notifications are not delayed" "yes" "$( (( SECONDS - start < 5 )) && echo yes || echo no)"
 
 result=$(stopt "$ws" 'Done.' | PDA_TTS_STOP_STYLE=summary run)
 check "Summary style: branch words in front too" "webshop-services, skip unchanged model ratings: Done." "$result"

@@ -7,7 +7,7 @@ A text-to-speech notification hook for [Claude Code](https://claude.ai/claude-co
 This script integrates with Claude Code's hook system to provide voice notifications for:
 
 - **SessionStart**: Announces when a session begins ("Systems online.")
-- **Stop**: Says which session finished and in what state, e.g. "webshop-services, skip unchanged model ratings: needs a decision." The state is one of: done, has a question, needs a decision, blocked, failed. `PDA_TTS_STOP_STYLE=summary` speaks a one-line summary of the reply instead.
+- **Stop**: Says which session finished and in what state, e.g. "webshop-services, skip unchanged model ratings: needs a decision." The state is one of: done, has a question, needs a decision, blocked, failed. A reply that only says work is still running in the background stays silent, and a burst of Stops from one session (each subagent reporting back ends a turn) speaks only the last. `PDA_TTS_STOP_STYLE=summary` speaks a one-line summary of the reply instead.
 - **Notification**: Says which session needs you ("my-app: needs your permission.", "my-app: waiting for your input."); other notifications are spoken as sent.
 
 The session is named by:
@@ -145,6 +145,7 @@ PDA_TTS_ESPEAK_VOICE=en-gb+m3 PDA_TTS_ESPEAK_SPEED=160 ~/bin/pda-tts.sh --say "T
 | `PDA_TTS_STOP_STYLE` | `status` | `status`: who and the state; `summary`: who and a one-line summary of the reply |
 | `PDA_TTS_SUMMARY_MODEL` | `haiku` | Model that reads the reply; `off` uses the fallback (question mark, or the first sentence in the summary style) |
 | `PDA_TTS_SUMMARY_TIMEOUT` | `15` | Seconds to wait for the model |
+| `PDA_TTS_STOP_DEBOUNCE` | `5` | Seconds a Stop waits; it stays silent when a newer Stop of the same session arrives meanwhile. `0` speaks every Stop at once |
 | `PDA_TTS_MUTE` | (unset) | Silences the script; export it in a cron job to mute that job's headless sessions only |
 | `PDA_TTS_MUTE_SESSIONS` | (unset) | Space-separated session names or project folder names to silence, e.g. a long-running `claude --bg` loop; read at every event |
 | `PDA_TTS_LOG` | `~/claude-hooks.log` | Log file location |

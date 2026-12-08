@@ -32,6 +32,11 @@
 - [x] Who: the session name, else the project and the session's auto-title, else its branch (from the transcript), ticket ids dropped
 - [x] The summary stays available as `PDA_TTS_STOP_STYLE=summary`, with a leading "Nik," dropped
 
+## Done (v4)
+
+- [x] A burst of Stops from one session speaks only the last (`PDA_TTS_STOP_DEBOUNCE`)
+- [x] A reply still waiting on background work (state "working") stays silent
+
 ## Next
 
 - [ ] Evaluate Jev (TypeSafe AI, multiple-choice model, hosted API) for the Stop state choice: latency, price, and whether replies may leave for a third party

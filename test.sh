@@ -238,7 +238,10 @@ rm -f "$tmp/log"
 result=$(stopt /home/u/my-app 'Reviewers are running in the background.' | PDA_TTS_SUMMARY_MODEL=haiku STUB_MODE=ok STUB_OUT=working run)
 check "Status Haiku: 'working' stays silent" "" "$result"
 check "Status Haiku: 'working' is logged as silent" "yes" "$(yes_if grep -q 'source=haiku.*| (silent: still working)' <(tail -n1 "$tmp/log"))"
-check "Status Haiku: prompt offers 'working'" "yes" "$(yes_if grep -q 'working if' "$tmp/claude-args")"
+check "Status Haiku: prompt offers 'working'" "yes" "$(yes_if grep -q 'working only if' "$tmp/claude-args")"
+
+result=$(stopt /home/u/my-app $'Pushed. Reviewers still run.\n\nHow does the package get published?' | PDA_TTS_SUMMARY_MODEL=haiku STUB_MODE=ok STUB_OUT=working run)
+check "Status Haiku: 'working' with a closing question is spoken" "my-app: has a question." "$result"
 
 # --- Stop debounce: a burst of Stops in one session speaks only the last ---
 
